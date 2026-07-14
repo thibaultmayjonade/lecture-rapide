@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Cadence</title>
+<meta name="description" content="Entraîneur de lecture rapide en RSVP. Un mot à la fois, l'œil immobile.">
+<meta name="theme-color" content="#E9EBE3" id="metaTheme">
+<meta name="theme-color" content="#E9EBE3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161A13" media="(prefers-color-scheme: dark)">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cadence">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' fill='%23E9EBE3'/><text x='90' y='128' font-size='120' font-family='monospace' text-anchor='middle' fill='%23C4362B'>d</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23E9EBE3'/><text x='16' y='23' font-size='22' font-family='monospace' text-anchor='middle' fill='%23C4362B'>d</text></svg>">
+<script>
+/* Thème posé avant le premier pixel : évite le flash clair au chargement. */
+(function(){
+  var t = 'auto';
+  try{ var r = JSON.parse(localStorage.getItem('cadence:reglages') || '{}'); if (r.theme) t = r.theme; }catch(e){}
+  var sombre = t === 'nuit' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = sombre ? 'nuit' : 'jour';
+  document.documentElement.style.colorScheme = sombre ? 'dark' : 'light';
+  var m = document.querySelector('meta[name=theme-color]');
+  if (m) m.content = sombre ? '#161A13' : '#E9EBE3';
+})();
+</script>
+<style>
+  :root{
+    --papier:#E9EBE3;
+    --papier-clair:#F4F5F0;
+    --papier-fonce:#DCDFD4;
+    --encre:#191C17;
+    --encre-douce:#5E6659;
+    --pivot:#C4362B;
+    --mousse:#59704E;
+    --regle:#C3C8B8;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Avenir Next","Segoe UI",system-ui,sans-serif;
+    color-scheme:light;
+  }
+  html[data-theme="nuit"]{
+    --papier:#161A13;
+    --papier-clair:#1E2219;
+    --papier-fonce:#2E3529;
+    --encre:#CFD4C4;        /* 11,6:1 — lisible sans brûler la rétine le soir */
+    --encre-douce:#9BA38E;  /* 6,7:1 */
+    --pivot:#E4705F;        /* 5,7:1 */
+    --mousse:#8AA774;
+    --regle:#5E6B54;        /* 3,1:1 — la structure reste visible, c'était le défaut majeur */
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html{height:100%;background:var(--papier)}
+  body{height:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+  body{
+    background:var(--papier);color:var(--encre);
+    font-family:var(--sans);font-size:15px;line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+    transition:background .25s,color .25s;
+  }
+  button,select,input,label,.onglet,.rail,.pave{user-select:none;-webkit-user-select:none}
+  :focus-visible{outline:2px solid var(--pivot);outline-offset:2px}
+
+  .appli{
+    position:fixed;inset:0;display:flex;flex-direction:column;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  .ecran{flex:1;min-height:0;display:none;flex-direction:column}
+  .ecran.actif{display:flex}
+  .defile{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 18px 24px}
+
+  /* ——— barre haute ——— */
+  .haut{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 18px 8px;font-family:var(--mono);font-size:12px;color:var(--encre-douce);
+    letter-spacing:.04em;min-height:40px;
+  }
+  .haut .titre{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lien{
+    background:none;border:0;font:inherit;font-family:var(--sans);font-size:12px;
+    color:var(--encre-douce);padding:6px 2px;cursor:pointer;border-bottom:1px solid var(--regle);
+  }
+  .lien:active{color:var(--pivot)}
+
+  /* ——— pavé de lecture ——— */
+  .pave{
+    flex:1;min-height:0;position:relative;
+    display:flex;align-items:center;justify-content:center;
+    touch-action:none;cursor:pointer;
+  }
+  .fil{position:absolute;top:0;left:0;height:1px;background:var(--regle);width:100%}
+  .fil span{display:block;height:100%;width:0;background:var(--encre-douce);transition:width .2s linear}
+  .scene{
+    display:grid;grid-template-columns:1fr auto 1.55fr;align-items:center;
+    width:100%;padding:0 6px;
+    font-family:var(--mono);font-weight:500;letter-spacing:.02em;white-space:pre;
+    font-size:clamp(30px,8.4vw,52px);
+  }
+  .scene .g{text-align:right}
+  .scene .p{color:var(--pivot);text-align:center}
+  .scene .d{text-align:left}
+  .mire{position:absolute;left:0;right:0;pointer-events:none;padding:0 6px}
+  .mire .barres{display:grid;grid-template-columns:1fr auto 1.55fr;font-family:var(--mono);font-size:clamp(30px,8.4vw,52px)}
+  .mire .t{grid-column:2;width:1ch;height:14px;border-left:1px solid var(--pivot);opacity:.5}
+  .mire.haute{top:26%}
+  .mire.basse{bottom:26%}
+  .fantome{
+    position:absolute;left:0;right:0;bottom:12%;text-align:center;
+    font-size:13px;color:var(--encre-douce);padding:0 24px;
+    opacity:0;transition:opacity .2s;pointer-events:none;
+  }
+  .fantome.vu{opacity:1}
+  .fantome b{color:var(--encre);font-weight:600}
+  .vitesseFlash{
+    position:absolute;left:0;right:0;bottom:26%;text-align:center;
+    font-family:var(--mono);font-size:15px;color:var(--encre-douce);
+    opacity:0;transition:opacity .15s;pointer-events:none;
+  }
+  .vitesseFlash.vu{opacity:1}
+
+  /* ——— périphérie : compteur + rail de paliers ——— */
+  .peri{padding:0 18px 8px;transition:opacity .4s}
+  .lignePeri{
+    display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+    font-family:var(--mono);font-size:12px;color:var(--encre-douce);margin-bottom:7px;
+  }
+  #compteurMots{color:var(--encre);font-variant-numeric:tabular-nums}
+  #jalon{color:var(--encre);opacity:0;transition:opacity .2s}
+  #jalon.vu{opacity:1}
+  .rail{display:flex;gap:3px;height:5px}
+  .rail i{flex:1;background:var(--papier-fonce);border-radius:1px;overflow:hidden;position:relative}
+  .rail i b{position:absolute;inset:0;width:0;background:var(--encre-douce);display:block}
+  .rail i.plein b{width:100%}
+  .rail i.pulse b{animation:pulseCran .24s ease-out}
+  .rail.grande i b{animation:pulseRail .5s ease-out}
+  @keyframes pulseCran{0%{background:var(--mousse)}100%{background:var(--encre-douce)}}
+  @keyframes pulseRail{0%,40%{background:var(--mousse);width:100%}100%{background:var(--encre-douce)}}
+
+  /* ——— commandes, zone du pouce ——— */
+  .pouce{padding:0 14px 6px;transition:opacity .4s}
+  .rangee{display:flex;gap:10px;align-items:stretch}
+  .rangee button{
+    flex:1;min-height:56px;font:inherit;font-size:14px;
+    background:transparent;color:var(--encre);
+    border:1px solid var(--regle);border-radius:3px;cursor:pointer;
+    font-family:var(--mono);letter-spacing:.06em;
+  }
+  .rangee button:active{background:var(--papier-fonce)}
+  #btnLire{flex:2;background:var(--encre);color:var(--papier);border-color:var(--encre);font-weight:600}
+  #btnLire:active{background:var(--mousse);border-color:var(--mousse)}
+  .curseurVit{display:flex;align-items:center;gap:10px;margin-top:8px;padding:0 2px}
+  .curseurVit input{flex:1;accent-color:var(--pivot);height:40px}
+  .curseurVit span{font-family:var(--mono);font-size:12px;color:var(--encre-douce);min-width:92px;text-align:right;font-variant-numeric:tabular-nums}
+
+  /* ——— barre d'onglets ——— */
+  .onglets{
+    display:flex;border-top:1px solid var(--regle);
+    padding-bottom:env(safe-area-inset-bottom);
+    transition:opacity .4s;background:var(--papier);
+  }
+  .onglet{
+    flex:1;min-height:52px;background:none;border:0;cursor:pointer;
+    font-family:var(--sans);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--encre-douce);display:flex;align-items:center;justify-content:center;gap:6px;
+  }
+  .onglet[aria-selected="true"]{color:var(--encre);box-shadow:inset 0 2px 0 var(--encre)}
+  .estompe{opacity:.12}
+
+  /* ——— écrans secondaires ——— */
+  h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--encre-douce);font-weight:600;margin:22px 0 12px}
+  h2:first-child{margin-top:4px}
+  h3{font-size:16px;font-weight:600;margin-bottom:4px}
+  p.note{color:var(--encre-douce);font-size:13px}
+  .carte{
+    border:1px solid var(--regle);border-radius:3px;background:var(--papier-clair);
+    padding:14px;margin-bottom:10px;
+  }
+  .carte.cliquable{cursor:pointer}
+  .carte.cliquable:active{background:var(--papier-fonce)}
+  .entete{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  .pourcent{font-family:var(--mono);font-size:12px;color:var(--encre-douce);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .barreLivre{height:3px;background:var(--papier-fonce);margin-top:10px;border-radius:2px;overflow:hidden}
+  .barreLivre span{display:block;height:100%;background:var(--mousse);width:0}
+  .sup{background:none;border:0;color:var(--encre-douce);font-size:18px;line-height:1;padding:6px 8px;cursor:pointer}
+  .sup:active{color:var(--pivot)}
+
+  .gros{
+    display:flex;gap:10px;margin-bottom:10px;
+  }
+  .gros .bloc{
+    flex:1;border:1px solid var(--regle);border-radius:3px;background:var(--papier-clair);
+    padding:14px 12px;text-align:center;
+  }
+  .gros .n{font-family:var(--mono);font-size:26px;font-weight:600;display:block;font-variant-numeric:tabular-nums}
+  .gros .l{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--encre-douce)}
+  .jours{display:flex;gap:3px;align-items:flex-end;height:56px;margin-top:6px}
+  .jours i{flex:1;background:var(--papier-fonce);border-radius:1px;min-height:2px;position:relative}
+  .jours i.atteint{background:var(--mousse)}
+  .jours i.partiel{background:var(--encre-douce);opacity:.5}
+
+  .champ{margin-bottom:18px}
+  label.etiq{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--encre-douce);margin-bottom:8px}
+  label.etiq b{float:right;text-transform:none;letter-spacing:0;color:var(--encre);font-family:var(--mono);font-weight:600}
+  input[type=range]{width:100%;accent-color:var(--pivot);height:40px}
+  .segments{display:flex;border:1px solid var(--regle);border-radius:3px;overflow:hidden}
+  .segments button{
+    flex:1;min-height:44px;background:transparent;border:0;border-right:1px solid var(--regle);
+    font:inherit;font-size:13px;color:var(--encre-douce);cursor:pointer;
+  }
+  .segments button:last-child{border-right:0}
+  .segments button[aria-pressed="true"]{background:var(--encre);color:var(--papier)}
+  .bascule{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-bottom:1px solid var(--regle)}
+  .bascule:last-of-type{border-bottom:0}
+  .bascule span{font-size:14px}
+  input[type=checkbox]{width:22px;height:22px;accent-color:var(--mousse)}
+
+  .fbouton{
+    display:block;width:100%;min-height:52px;line-height:52px;text-align:center;
+    border:1px solid var(--encre);border-radius:3px;cursor:pointer;font-size:14px;
+    background:var(--encre);color:var(--papier);margin-bottom:10px;
+  }
+  .fbouton.creux{background:transparent;color:var(--encre)}
+  .fbouton.danger{background:transparent;color:var(--pivot);border-color:var(--pivot)}
+  .fbouton:active{opacity:.75}
+  #fichier{display:none}
+  textarea{
+    width:100%;min-height:120px;resize:vertical;padding:12px;
+    font-family:Georgia,serif;font-size:15px;line-height:1.6;
+    border:1px solid var(--regle);border-radius:3px;background:var(--papier-clair);color:var(--encre);
+  }
+  textarea:focus{outline:none;border-color:var(--mousse)}
+  #etatImport{font-family:var(--mono);font-size:12px;color:var(--encre-douce);margin-bottom:10px;min-height:18px}
+  #etatImport.err{color:var(--pivot)}
+
+  /* ——— bilan ——— */
+  .voile{
+    position:fixed;inset:0;background:var(--papier);z-index:20;
+    display:none;flex-direction:column;justify-content:center;
+    padding:32px 24px calc(32px + env(safe-area-inset-bottom));
+  }
+  .voile.actif{display:flex}
+  .voile h1{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--encre-douce);font-weight:600;margin-bottom:22px}
+  .lignes{border-top:1px solid var(--regle);margin-bottom:22px}
+  .lignes div{display:flex;justify-content:space-between;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--regle)}
+  .lignes dt{font-size:14px;color:var(--encre-douce)}
+  .lignes dd{font-family:var(--mono);font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+  .lignes .delta{font-family:var(--mono);font-size:12px;color:var(--encre-douce);margin-left:8px;font-weight:400}
+  #motBilan{font-size:15px;margin-bottom:8px}
+  #testBilan{font-size:13px;color:var(--encre-douce);margin-bottom:26px}
+
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important}
+  }
+  @media (min-width:720px){
+    .appli{max-width:520px;margin:0 auto;border-left:1px solid var(--regle);border-right:1px solid var(--regle)}
+  }
+</style>
+</head>
+<body>
+
+<div class="appli">
+
+  <!-- ══════════ LECTURE ══════════ -->
+  <section class="ecran actif" id="ecran-lecture">
+    <div class="haut" id="hautLecture">
+      <span class="titre" id="titreChap">Texte d'exemple</span>
+      <button class="lien" id="btnFinir" hidden>Terminer la séance</button>
+    </div>
+
+    <div class="pave" id="pave">
+      <div class="fil"><span id="fil"></span></div>
+      <div class="mire haute"><div class="barres"><i class="t"></i></div></div>
+      <div class="scene" aria-hidden="true">
+        <span class="g" id="g"></span><span class="p" id="p">•</span><span class="d" id="d"></span>
+      </div>
+      <div class="mire basse"><div class="barres"><i class="t"></i></div></div>
+      <div class="fantome" id="fantome"></div>
+      <div class="vitesseFlash" id="vitesseFlash"></div>
+      <p class="sr" id="etatLecture" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></p>
+    </div>
+
+    <div class="peri" id="peri">
+      <div class="lignePeri">
+        <span id="compteurMots">0 mot</span>
+        <span id="jalon"></span>
+        <span id="restant">—</span>
+      </div>
+      <div class="rail" id="rail" aria-hidden="true"></div>
+    </div>
+
+    <div class="pouce" id="pouce">
+      <div class="rangee">
+        <button id="btnRecul" aria-label="Reculer de 10 mots">◄ 10</button>
+        <button id="btnLire">LIRE</button>
+        <button id="btnAvance" aria-label="Avancer de 10 mots">10 ►</button>
+      </div>
+      <div class="curseurVit">
+        <input type="range" id="wpm" min="100" max="900" step="10" value="300" aria-label="Vitesse de lecture">
+        <span id="valWpm">300 mots/min</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ BIBLIOTHÈQUE ══════════ -->
+  <section class="ecran" id="ecran-biblio">
+    <div class="haut"><span class="titre">Bibliothèque</span></div>
+    <div class="defile">
+      <label class="fbouton" for="fichier">Ouvrir un EPUB ou un PDF</label>
+      <input type="file" id="fichier" accept=".epub,.pdf,application/epub+zip,application/pdf">
+      <p id="etatImport"></p>
+
+      <h2>Coller un texte</h2>
+      <textarea id="texteColle" placeholder="Colle ici un article, un chapitre, n'importe quel texte…" spellcheck="false"></textarea>
+      <button class="fbouton creux" id="btnLireColle" style="margin-top:10px">Lire ce texte</button>
+
+      <h2>Mes livres</h2>
+      <div id="listeLivres"></div>
+      <p class="note" id="videBiblio">Aucun livre. Les livres importés sont conservés dans ce navigateur (texte seul, deux ou trois ouvrages).</p>
+
+      <div id="listeChapitres" hidden>
+        <h2 id="titreLivreOuvert">Chapitres</h2>
+        <div id="chapitres"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ PROGRÈS ══════════ -->
+  <section class="ecran" id="ecran-progres">
+    <div class="haut"><span class="titre">Progrès</span></div>
+    <div class="defile">
+      <div class="gros">
+        <div class="bloc"><span class="n" id="pSerie">0</span><span class="l">Jours de suite</span></div>
+        <div class="bloc"><span class="n" id="pAujourdhui">0</span><span class="l">Mots aujourd'hui</span></div>
+      </div>
+      <div class="gros">
+        <div class="bloc"><span class="n" id="pTotal">0</span><span class="l">Mots au total</span></div>
+        <div class="bloc"><span class="n" id="pMeilleure">0</span><span class="l">Meilleure série</span></div>
+      </div>
+      <p class="note" id="pReste">Un jour compte dans la série à partir de 1 000 mots lus.</p>
+
+      <h2>14 derniers jours</h2>
+      <div class="jours" id="jours"></div>
+
+      <h2>Dernières séances</h2>
+      <div id="seances"></div>
+      <p class="note" id="videSeances">Aucune séance enregistrée.</p>
+    </div>
+  </section>
+
+  <!-- ══════════ RÉGLAGES ══════════ -->
+  <section class="ecran" id="ecran-reglages">
+    <div class="haut"><span class="titre">Réglages</span></div>
+    <div class="defile">
+      <div class="champ">
+        <label class="etiq" for="wpm2">Vitesse <b><span id="valWpm2">300</span> mots/min</b></label>
+        <input type="range" id="wpm2" min="100" max="900" step="10" value="300">
+      </div>
+      <div class="champ">
+        <label class="etiq" for="groupe">Mots par flash <b id="valGroupe">1</b></label>
+        <input type="range" id="groupe" min="1" max="3" step="1" value="1">
+      </div>
+
+      <h2>Rythme</h2>
+      <div class="bascule"><span>Pauses aux ponctuations</span><input type="checkbox" id="ponct" checked></div>
+      <div class="bascule"><span>Mots longs ralentis</span><input type="checkbox" id="longs" checked></div>
+
+      <h2>Retours de progression</h2>
+      <div class="segments" id="segRetours">
+        <button data-v="tous" aria-pressed="true">Visuels + vibration</button>
+        <button data-v="visuels" aria-pressed="false">Visuels</button>
+        <button data-v="aucun" aria-pressed="false">Aucun</button>
+      </div>
+
+      <h2>Thème</h2>
+      <div class="segments" id="segTheme">
+        <button data-v="auto" aria-pressed="true">Auto</button>
+        <button data-v="jour" aria-pressed="false">Jour</button>
+        <button data-v="nuit" aria-pressed="false">Nuit</button>
+      </div>
+
+      <h2>À propos</h2>
+      <h3>Ce que fait cet exercice</h3>
+      <p class="note" style="margin-bottom:10px">Le défilement mot à mot supprime les régressions — impossible de revenir en arrière — et impose la fixation au bon endroit : la lettre rouge est le point de reconnaissance optimal, calculé selon la longueur du mot. La contrainte de vitesse met sous pression la subvocalisation, cette voix intérieure qui plafonne autour de 200 mots/min.</p>
+      <h3>Ce qu'il ne fait pas</h3>
+      <p class="note" style="margin-bottom:10px">Il n'entraîne ni la vision périphérique ni les sauts entre les lignes : le transfert vers la lecture papier reste faible. C'est un exercice, pas une méthode de lecture. Au-delà de 500 mots/min, la compréhension chute. Le seul test qui compte : résumer de mémoire ce qu'on vient de lire.</p>
+      <h3>Fichiers</h3>
+      <p class="note" style="margin-bottom:22px">Les EPUB protégés par DRM (Kindle, Kobo) ne peuvent pas être ouverts. Un PDF scanné est une image : sans OCR, il n'y a aucun texte à extraire. Rien n'est envoyé nulle part : tout est lu et gardé dans ce navigateur.</p>
+
+      <button class="fbouton danger" id="btnEffacer">Effacer toutes mes données</button>
+      <p class="note" id="etatStockage"></p>
+    </div>
+  </section>
+
+  <!-- ══════════ ONGLETS ══════════ -->
+  <nav class="onglets" id="onglets" role="tablist">
+    <button class="onglet" role="tab" aria-selected="true" data-e="lecture">Lecture</button>
+    <button class="onglet" role="tab" aria-selected="false" data-e="biblio">Biblio</button>
+    <button class="onglet" role="tab" aria-selected="false" data-e="progres">Progrès</button>
+    <button class="onglet" role="tab" aria-selected="false" data-e="reglages">Réglages</button>
+  </nav>
+</div>
+
+<!-- ══════════ BILAN ══════════ -->
+<div class="voile" id="voile" role="dialog" aria-modal="true" aria-labelledby="titreBilan">
+  <h1 id="titreBilan">Séance terminée</h1>
+  <dl class="lignes">
+    <div><dt>Mots lus</dt><dd id="bMots">0</dd></div>
+    <div><dt>Vitesse réelle</dt><dd id="bWpm">0<span class="delta" id="bDelta"></span></dd></div>
+    <div><dt>Durée</dt><dd id="bTemps">0:00</dd></div>
+  </dl>
+  <p id="motBilan"></p>
+  <p id="testBilan">Le test : résume de mémoire ce que tu viens de lire. Si tu n'y arrives pas, redescends de 50 mots/min.</p>
+  <button class="fbouton" id="btnFermerBilan">Continuer</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ═════════════ PERSISTANCE ═════════════
+   localStorage, encapsulé : si le stockage est indisponible ou plein,
+   l'appli continue de fonctionner, seule la mémoire entre sessions est perdue. */
+const LS = {
+  dispo: (() => { try{ localStorage.setItem('_t','1'); localStorage.removeItem('_t'); return true; }catch{ return false; } })(),
+  lire(cle, defaut){
+    try{ const v = localStorage.getItem('cadence:' + cle); return v ? JSON.parse(v) : defaut; }
+    catch{ return defaut; }
+  },
+  ecrire(cle, val){
+    try{ localStorage.setItem('cadence:' + cle, JSON.stringify(val)); return true; }
+    catch(e){ return false; }   // quota dépassé, mode privé, etc.
+  },
+  vider(){
+    try{ Object.keys(localStorage).filter(k => k.startsWith('cadence:')).forEach(k => localStorage.removeItem(k)); }
+    catch{}
+  }
+};
+
+const DEFAUTS = { wpm:300, groupe:1, ponct:true, longs:true, retours:'tous', theme:'auto' };
+let reglages = Object.assign({}, DEFAUTS, LS.lire('reglages', {}));
+let stats    = LS.lire('stats', { jours:{}, total:0, meilleure:0 });   // jours: {'2026-07-13': 1240}
+let seances  = LS.lire('seances', []);                                 // [{date, mots, wpm, ms}]
+let livres   = LS.lire('livres', []);                                  // [{id,titre,type,chapitres,pos,vu}]
+
+const sauverReglages = () => LS.ecrire('reglages', reglages);
+const sauverStats    = () => { LS.ecrire('stats', stats); LS.ecrire('seances', seances.slice(0, 20)); };
+
+/* Les livres peuvent dépasser le quota : on évince le plus ancien et on réessaie. */
+function sauverLivres(){
+  for (let essai = 0; essai < 4; essai++){
+    if (LS.ecrire('livres', livres)) { $('etatStockage').textContent = ''; return true; }
+    const vieux = livres.reduce((a,b) => (a.vu < b.vu ? a : b), livres[0]);
+    if (livres.length <= 1) break;
+    livres = livres.filter(l => l !== vieux);
+    $('etatImport').textContent = `Mémoire pleine : « ${vieux.titre} » a été retiré pour faire de la place.`;
+  }
+  $('etatStockage').textContent = 'Mémoire du navigateur pleine ou indisponible : les livres ne sont pas conservés.';
+  return false;
+}
+
+/* ═════════════ MOTEUR RSVP (inchangé) ═════════════ */
+const TEXTE_DEMO = `La lecture rapide ne consiste pas à faire courir l'œil plus vite sur la page. Elle consiste à supprimer trois habitudes coûteuses. La première est la subvocalisation : cette petite voix intérieure qui prononce chaque mot, et qui plafonne mécaniquement autour de deux cents mots par minute, la vitesse de la parole. La deuxième est la régression : le retour en arrière involontaire, qui gaspille jusqu'à un tiers du temps de lecture. La troisième est la saccade inutile, ce va-et-vient de l'œil entre deux fixations mal placées.
+
+Le défilement mot à mot attaque les deux dernières de front. L'œil ne bouge plus, donc il ne peut plus revenir en arrière, et la fixation est imposée au bon endroit. Il reste alors le vrai travail : apprendre à reconnaître un mot sans le prononcer intérieurement. Commence à trois cents mots par minute sur un texte facile. Monte de cinquante en cinquante, et redescends dès que tu perds le fil du sens. La règle est simple : si tu ne peux pas résumer le paragraphe, tu lisais trop vite.`;
+
+const eG=$('g'), eP=$('p'), eD=$('d');
+let mots = [], morceaux = [], i = 0, timer = null, enLecture = false;
+let livreActif = null, chapActif = 0, titreActif = "Texte d'exemple";
+
+/* Point de reconnaissance optimal : indice de la lettre à fixer. */
+function pivot(mot){
+  const n = mot.replace(/[^\p{L}\p{N}'’-]/gu,'').length || mot.length;
+  if (n <= 1) return 0;
+  if (n <= 5) return 1;
+  if (n <= 9) return 2;
+  if (n <= 13) return 3;
+  return 4;
+}
+
+function decouper(texte){
+  mots = (texte || '').trim().split(/\s+/).filter(Boolean);
+  morceaux = [];
+  for (let k = 0; k < mots.length; k += reglages.groupe)
+    morceaux.push({ txt: mots.slice(k, k + reglages.groupe).join(' '), idx: k, n: Math.min(reglages.groupe, mots.length - k) });
+  i = 0;
+}
+
+function afficher(txt){
+  if (!txt){ eG.textContent=''; eP.textContent='•'; eD.textContent=''; return; }
+  const k = pivot(txt);
+  eG.textContent = txt.slice(0, k);
+  eP.textContent = txt[k] || '';
+  eD.textContent = txt.slice(k + 1);
+}
+
+function duree(txt){
+  let ms = 60000 / reglages.wpm * reglages.groupe;
+  if (reglages.longs && txt.length > 7) ms *= 1 + Math.min((txt.length - 7) * 0.045, 0.5);
+  if (reglages.ponct){
+    if (/[.!?…:;]["»)]?$/.test(txt)) ms *= 1.9;
+    else if (/[,–—)"»]$/.test(txt)) ms *= 1.35;
+  }
+  return ms;
+}
+
+/* ═════════════ SÉANCE ET PALIERS ═════════════ */
+let sMots = 0, sMs = 0, sDebut = 0, minuteurPause = null;
+const CRANS = 10;                       // 10 crans de 100 mots = 1 000 mots par rail
+const MAJEURS = [500, 1000, 2500, 5000];
+const SEUIL_JOUR = 1000;
+
+const rail = $('rail');
+for (let k = 0; k < CRANS; k++){ const c = document.createElement('i'); c.innerHTML = '<b></b>'; rail.appendChild(c); }
+const crans = [...rail.children];
+
+function majRail(){
+  const dansRail = sMots % (CRANS * 100);
+  const pleins = Math.floor(dansRail / 100);
+  crans.forEach((c, k) => {
+    c.classList.toggle('plein', k < pleins);
+    if (k === pleins) c.firstChild.style.width = (dansRail % 100) + '%';
+    else if (k > pleins) c.firstChild.style.width = '0';
+    else c.firstChild.style.width = '';
+  });
+  $('compteurMots').textContent = sMots.toLocaleString('fr-FR') + (sMots > 1 ? ' mots' : ' mot');
+}
+
+function vibrer(motif){
+  if (reglages.retours === 'tous' && navigator.vibrate) { try{ navigator.vibrate(motif); }catch{} }
+}
+
+/* Franchissement d'un palier : périphérique, ≤ 400 ms, jamais bloquant.
+   La boucle de lecture ne s'arrête pas — elle n'est même pas au courant. */
+function palier(total){
+  const visuel = reglages.retours !== 'aucun';
+  const majeur = MAJEURS.includes(total) || total % 1000 === 0;
+
+  if (visuel && majeur){
+    rail.classList.remove('grande'); void rail.offsetWidth; rail.classList.add('grande');
+    const j = $('jalon');
+    j.textContent = total.toLocaleString('fr-FR') + ' mots';
+    j.classList.add('vu');
+    setTimeout(() => j.classList.remove('vu'), 800);
+  } else if (visuel){
+    const c = crans[(Math.floor(total / 100) - 1) % CRANS];
+    if (c){ c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse'); }
+  }
+  vibrer(majeur ? [12, 60, 12] : 12);
+}
+
+function compter(n){
+  const avant = Math.floor(sMots / 100);
+  sMots += n;
+  const apres = Math.floor(sMots / 100);
+  majRail();
+  for (let p = avant + 1; p <= apres; p++) palier(p * 100);
+}
+
+/* ═════════════ BOUCLE DE LECTURE ═════════════ */
+function tic(){
+  if (i >= morceaux.length){ finChapitre(); return; }
+  const m = morceaux[i];
+  afficher(m.txt);
+  compter(m.n);
+  sMs += duree(m.txt);
+  majProgression();
+  const d = duree(m.txt);
+  i++;
+  timer = setTimeout(tic, d);
+}
+
+function lire(){
+  if (!morceaux.length) return;
+  if (i >= morceaux.length) i = 0;
+  if (!sDebut) sDebut = Date.now();
+  clearTimeout(minuteurPause);
+  enLecture = true;
+  $('btnLire').textContent = 'PAUSE';
+  $('etatLecture').textContent = 'Lecture en cours';
+  $('fantome').classList.remove('vu');
+  $('btnFinir').hidden = true;
+  verrouEcran(true);
+  reveiller();
+  timer = setTimeout(tic, 300);
+}
+
+function pause(){
+  clearTimeout(timer);
+  enLecture = false;
+  $('btnLire').textContent = i > 0 ? 'REPRENDRE' : 'LIRE';
+  $('etatLecture').textContent = 'En pause';
+  montrerContexte();
+  montrerControles();
+  verrouEcran(false);
+  sauverPosition();
+  $('btnFinir').hidden = sMots === 0;
+  clearTimeout(minuteurPause);
+  if (sMots > 0) minuteurPause = setTimeout(terminerSeance, 3 * 60 * 1000);   // séance close après 3 min d'inactivité
+}
+
+function basculer(){ enLecture ? pause() : lire(); }
+
+function finChapitre(){
+  clearTimeout(timer);
+  enLecture = false;
+  i = morceaux.length;
+  majProgression();
+  afficher('');
+  $('btnLire').textContent = 'RELIRE';
+  verrouEcran(false);
+  sauverPosition();
+  montrerControles();
+  terminerSeance();
+}
+
+function montrerContexte(){
+  const f = $('fantome');
+  if (!mots.length || i === 0){ f.classList.remove('vu'); return; }
+  const fin = Math.min(morceaux[Math.min(i, morceaux.length - 1)].idx + reglages.groupe, mots.length);
+  const debut = Math.max(0, fin - 12);
+  const avant = mots.slice(debut, Math.max(debut, fin - reglages.groupe)).join(' ');
+  const courant = mots.slice(Math.max(debut, fin - reglages.groupe), fin).join(' ');
+  f.innerHTML = `…${avant} <b>${courant}</b>`;
+  f.classList.add('vu');
+}
+
+function majProgression(){
+  const lus = morceaux.length ? Math.min(morceaux[Math.min(i, morceaux.length - 1)].idx, mots.length) : 0;
+  $('fil').style.width = (morceaux.length ? (i / morceaux.length) * 100 : 0) + '%';
+  const s = Math.round((mots.length - lus) / reglages.wpm * 60);
+  $('restant').textContent = !mots.length ? '—'
+    : s > 60 ? `reste ${Math.floor(s / 60)} min` : `reste ${s} s`;
+}
+
+function sauter(pas){
+  const saut = Math.max(1, Math.round(10 / reglages.groupe)) * pas;
+  i = Math.min(Math.max(0, i + saut), morceaux.length);
+  majProgression();
+  if (i < morceaux.length) afficher(morceaux[i].txt);
+  if (!enLecture) montrerContexte();
+  // avancer/reculer ne truque pas le compteur de séance : seuls les mots réellement affichés comptent
+}
+
+/* ═════════════ FIN DE SÉANCE ET BILAN ═════════════ */
+const PHRASES = [
+  "Séance enregistrée.",
+  "Vitesse tenue jusqu'au bout.",
+  "Le rythme s'installe.",
+  "Une séance de plus au compteur.",
+  "Régularité : c'est là que le gain se fait.",
+  "Rien à ajouter, le chiffre parle.",
+  "L'œil s'habitue. Continue à ce rythme.",
+];
+
+function terminerSeance(){
+  clearTimeout(minuteurPause);
+  if (sMots < 1){ sMots = 0; sMs = 0; sDebut = 0; return; }
+  if (enLecture) pause();
+
+  const secondes = Math.max(1, Math.round(sMs / 1000));
+  const wpmReel = Math.round(sMots / (secondes / 60));
+  const jour = new Date().toISOString().slice(0, 10);
+
+  stats.jours[jour] = (stats.jours[jour] || 0) + sMots;
+  stats.total += sMots;
+  const precedente = seances[0];
+  seances.unshift({ date: new Date().toISOString(), mots: sMots, wpm: wpmReel, ms: sMs });
+  stats.meilleure = Math.max(stats.meilleure || 0, serieActuelle());
+  sauverStats();
+
+  $('bMots').textContent = sMots.toLocaleString('fr-FR');
+  $('bWpm').firstChild.nodeValue = wpmReel;
+  $('bTemps').textContent = Math.floor(secondes / 60) + ':' + String(secondes % 60).padStart(2, '0');
+  const d = precedente ? wpmReel - precedente.wpm : 0;
+  $('bDelta').textContent = precedente ? (d > 0 ? ` +${d}` : d < 0 ? ` ${d}` : ' =') : '';
+  $('motBilan').textContent = PHRASES[Math.floor(Math.random() * PHRASES.length)];
+  $('voile').classList.add('actif');
+
+  sMots = 0; sMs = 0; sDebut = 0;
+  majRail();
+  majProgres();
+}
+
+$('btnFermerBilan').onclick = () => $('voile').classList.remove('actif');
+$('btnFinir').onclick = terminerSeance;
+
+/* ═════════════ BOUTONS (doublent les gestes, ne les remplacent pas) ═════════════ */
+$('btnLire').onclick   = basculer;
+$('btnRecul').onclick  = () => sauter(-1);
+$('btnAvance').onclick = () => sauter(1);
+
+/* ═════════════ GESTES ═════════════ */
+const pave = $('pave');
+let px = 0, py = 0, pt = 0, wpmDepart = 0, axe = null;
+
+pave.addEventListener('pointerdown', e => {
+  px = e.clientX; py = e.clientY; pt = Date.now();
+  wpmDepart = reglages.wpm; axe = null;
+  pave.setPointerCapture(e.pointerId);
+  reveiller();
+});
+
+pave.addEventListener('pointermove', e => {
+  if (!pt) return;
+  const dx = e.clientX - px, dy = e.clientY - py;
+  if (!axe && Math.hypot(dx, dy) > 14) axe = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+  if (axe === 'y'){
+    // vitesse réglée en direct, sans interrompre la lecture : vers le haut = plus vite
+    const v = Math.round((wpmDepart - dy * 1.2) / 5) * 5;
+    poserWpm(Math.min(900, Math.max(100, v)));
+    const f = $('vitesseFlash');
+    f.textContent = reglages.wpm + ' mots/min';
+    f.classList.add('vu');
+  }
+});
+
+pave.addEventListener('pointerup', e => {
+  const dx = e.clientX - px, dy = e.clientY - py, dt = Date.now() - pt;
+  pt = 0;
+  $('vitesseFlash').classList.remove('vu');
+  if (axe === 'x'){
+    const pas = Math.max(1, Math.min(5, Math.round(Math.abs(dx) / 70)));
+    sauter(Math.sign(dx) * -1 * pas);          // glisser vers la gauche = avancer dans le texte
+  } else if (!axe && dt < 350 && Math.hypot(dx, dy) < 14){
+    basculer();
+  }
+  axe = null;
+});
+pave.addEventListener('pointercancel', () => { pt = 0; axe = null; $('vitesseFlash').classList.remove('vu'); });
+
+/* ═════════════ ESTOMPAGE DES CONTRÔLES ═════════════ */
+let minuteurEstompe = null;
+function montrerControles(){
+  ['hautLecture','peri','pouce','onglets'].forEach(id => $(id).classList.remove('estompe'));
+}
+function reveiller(){
+  montrerControles();
+  clearTimeout(minuteurEstompe);
+  if (enLecture) minuteurEstompe = setTimeout(() => {
+    if (enLecture) ['hautLecture','pouce','onglets'].forEach(id => $(id).classList.add('estompe'));
+  }, 2000);
+}
+document.addEventListener('pointerdown', reveiller, true);
+
+/* ═════════════ VERROU D'ÉCRAN ═════════════ */
+let verrou = null;
+async function verrouEcran(actif){
+  try{
+    if (actif && 'wakeLock' in navigator && !verrou){
+      verrou = await navigator.wakeLock.request('screen');
+      verrou.addEventListener('release', () => { verrou = null; });
+    } else if (!actif && verrou){ await verrou.release(); verrou = null; }
+  } catch{ /* non supporté ou refusé : on continue sans */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && enLecture) pause();
+  else if (document.visibilityState === 'visible' && enLecture) verrouEcran(true);
+});
+
+/* ═════════════ RÉGLAGES ═════════════ */
+function poserWpm(v){
+  reglages.wpm = v;
+  $('wpm').value = v; $('wpm2').value = v;
+  $('valWpm').textContent = v + ' mots/min';
+  $('valWpm2').textContent = v;
+  majProgression();
+  sauverReglages();
+}
+$('wpm').oninput  = e => poserWpm(+e.target.value);
+$('wpm2').oninput = e => poserWpm(+e.target.value);
+
+$('groupe').oninput = e => {
+  const p = morceaux.length ? i / morceaux.length : 0;
+  reglages.groupe = +e.target.value;
+  $('valGroupe').textContent = reglages.groupe;
+  sauverReglages();
+  const t = mots.join(' ');
+  decouper(t);
+  i = Math.floor(p * morceaux.length);
+  majProgression();
+};
+$('ponct').onchange = e => { reglages.ponct = e.target.checked; sauverReglages(); };
+$('longs').onchange = e => { reglages.longs = e.target.checked; sauverReglages(); };
+
+function segment(id, cle, apres){
+  $(id).querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      reglages[cle] = b.dataset.v;
+      $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      sauverReglages();
+      if (apres) apres();
+    };
+  });
+}
+segment('segRetours', 'retours');
+segment('segTheme', 'theme', appliquerTheme);
+
+const mq = q => (window.matchMedia ? window.matchMedia(q) : { matches:false, addEventListener(){} });
+
+function appliquerTheme(){
+  const sombre = reglages.theme === 'nuit' ||
+    (reglages.theme === 'auto' && mq('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = sombre ? 'nuit' : 'jour';
+  document.documentElement.style.colorScheme = sombre ? 'dark' : 'light';   // Safari : contrôles natifs
+  $('metaTheme').content = sombre ? '#161A13' : '#E9EBE3';
+}
+mq('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (reglages.theme === 'auto') appliquerTheme();
+});
+
+$('btnEffacer').onclick = () => {
+  if (!confirm('Effacer les livres, les statistiques et les réglages ?')) return;
+  LS.vider();
+  location.reload();
+};
+
+/* ═════════════ ÉCRANS ═════════════ */
+function aller(nom){
+  document.querySelectorAll('.ecran').forEach(s => s.classList.toggle('actif', s.id === 'ecran-' + nom));
+  document.querySelectorAll('.onglet').forEach(b => b.setAttribute('aria-selected', String(b.dataset.e === nom)));
+  if (nom !== 'lecture' && enLecture) pause();
+  if (nom === 'progres') majProgres();
+  if (nom === 'biblio') majBiblio();
+}
+document.querySelectorAll('.onglet').forEach(b => b.onclick = () => aller(b.dataset.e));
+
+/* ═════════════ BIBLIOTHÈQUE ═════════════ */
+function motsDe(t){ return t.trim().split(/\s+/).filter(Boolean).length; }
+
+function chargerTexte(texte, titre, livre, chap){
+  livreActif = livre || null;
+  chapActif = chap || 0;
+  titreActif = titre;
+  clearTimeout(timer);
+  enLecture = false;
+  decouper(texte);
+  const pos = livre && livre.pos && livre.pos.chap === chapActif ? livre.pos.i : 0;
+  i = Math.min(pos, morceaux.length);
+  $('titreChap').textContent = titre;
+  $('btnLire').textContent = i > 0 ? 'REPRENDRE' : 'LIRE';
+  majProgression();
+  if (i > 0){ afficher(morceaux[i].txt); montrerContexte(); } else { afficher(''); $('fantome').classList.remove('vu'); }
+  aller('lecture');
+}
+
+function sauverPosition(){
+  if (!livreActif) return;
+  livreActif.pos = { chap: chapActif, i };
+  livreActif.vu = Date.now();
+  sauverLivres();
+}
+
+function progressionLivre(l){
+  const total = l.chapitres.reduce((s, c) => s + c.mots, 0);
+  if (!total || !l.pos) return 0;
+  const avant = l.chapitres.slice(0, l.pos.chap).reduce((s, c) => s + c.mots, 0);
+  const dans = Math.min(l.pos.i * reglages.groupe, l.chapitres[l.pos.chap] ? l.chapitres[l.pos.chap].mots : 0);
+  return Math.min(100, Math.round((avant + dans) / total * 100));
+}
+
+function majBiblio(){
+  const liste = $('listeLivres');
+  liste.innerHTML = '';
+  $('videBiblio').hidden = livres.length > 0;
+  livres.slice().sort((a, b) => b.vu - a.vu).forEach(l => {
+    const pc = progressionLivre(l);
+    const el = document.createElement('div');
+    el.className = 'carte cliquable';
+    el.innerHTML = `<div class="entete">
+        <div><h3>${echapper(l.titre)}</h3><p class="note">${l.chapitres.length} chapitres · ${l.type.toUpperCase()}</p></div>
+        <button class="sup" aria-label="Supprimer">✕</button>
+      </div>
+      <div class="barreLivre"><span style="width:${pc}%"></span></div>
+      <p class="pourcent" style="margin-top:6px">${pc} % lu</p>`;
+    el.querySelector('.sup').onclick = e => {
+      e.stopPropagation();
+      livres = livres.filter(x => x.id !== l.id);
+      if (livreActif && livreActif.id === l.id) livreActif = null;
+      sauverLivres(); majBiblio();
+    };
+    el.onclick = () => ouvrirLivre(l);
+    liste.appendChild(el);
+  });
+}
+
+function ouvrirLivre(l){
+  $('listeChapitres').hidden = false;
+  $('titreLivreOuvert').textContent = l.titre;
+  const box = $('chapitres');
+  box.innerHTML = '';
+  l.chapitres.forEach((c, k) => {
+    const el = document.createElement('div');
+    el.className = 'carte cliquable';
+    el.innerHTML = `<div class="entete"><h3>${k + 1}. ${echapper(c.titre)}</h3>
+      <span class="pourcent">${c.mots.toLocaleString('fr-FR')} mots</span></div>`;
+    el.onclick = () => { l.vu = Date.now(); sauverLivres(); chargerTexte(c.texte, c.titre, l, k); };
+    box.appendChild(el);
+  });
+  $('listeChapitres').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+const echapper = s => String(s).replace(/[<>&"]/g, c => ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', '"':'&quot;' }[c]));
+
+$('btnLireColle').onclick = () => {
+  const t = $('texteColle').value.trim();
+  if (!t) return;
+  chargerTexte(t, 'Texte collé', null, 0);
+};
+
+/* ═════════════ IMPORT EPUB (parseur inchangé) ═════════════ */
+const chemin = (base, href) => new URL(decodeURIComponent(href), 'epub:///' + base).pathname.slice(1);
+
+function texteDe(xhtml){
+  const doc = new DOMParser().parseFromString(xhtml, 'application/xhtml+xml');
+  const corps = doc.querySelector('body') || doc.documentElement;
+  if (!corps) return '';
+  corps.querySelectorAll('script,style,nav,figure,sup').forEach(n => n.remove());
+  const SEL = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,td,dd';
+  const blocs = [];
+  corps.querySelectorAll(SEL).forEach(el => {
+    if (el.querySelector(SEL)) return;
+    const t = el.textContent.replace(/\s+/g, ' ').trim();
+    if (t) blocs.push(t);
+  });
+  if (!blocs.length){
+    const t = corps.textContent.replace(/\s+/g, ' ').trim();
+    if (t) blocs.push(t);
+  }
+  return blocs.join('\n\n');
+}
+
+function titreDe(xhtml, secours){
+  const doc = new DOMParser().parseFromString(xhtml, 'application/xhtml+xml');
+  const h = doc.querySelector('h1,h2,h3,title');
+  const t = h && h.textContent.replace(/\s+/g, ' ').trim();
+  return (t && t.length < 70) ? t : secours;
+}
+
+async function ouvrirEpub(fichier){
+  const zip = await JSZip.loadAsync(fichier);
+  const container = await zip.file('META-INF/container.xml').async('string');
+  const opfPath = new DOMParser().parseFromString(container, 'application/xml')
+    .querySelector('rootfile').getAttribute('full-path');
+  const dossier = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+
+  const opf = new DOMParser().parseFromString(await zip.file(opfPath).async('string'), 'application/xml');
+  const bal = opf.getElementsByTagName('dc:title')[0] || opf.getElementsByTagName('title')[0];
+  const titre = (bal && bal.textContent.trim()) || fichier.name.replace(/\.epub$/i, '');
+
+  const manifeste = {};
+  opf.querySelectorAll('manifest > item').forEach(it => {
+    manifeste[it.getAttribute('id')] = { href: it.getAttribute('href'), type: it.getAttribute('media-type') };
+  });
+  const pages = [];
+  opf.querySelectorAll('spine > itemref').forEach(ref => {
+    const it = manifeste[ref.getAttribute('idref')];
+    if (it && /xhtml|html/.test(it.type || '')) pages.push(chemin(dossier, it.href));
+  });
+
+  const chapitres = [];
+  for (const p of pages){
+    const f = zip.file(p);
+    if (!f) continue;
+    const brut = await f.async('string');
+    const texte = texteDe(brut);
+    const n = motsDe(texte);
+    if (n < 20) continue;
+    chapitres.push({ titre: titreDe(brut, p.split('/').pop()), texte, mots: n });
+  }
+  if (!chapitres.length) throw new Error('aucun texte lisible');
+  return { titre, type: 'epub', chapitres };
+}
+
+/* ═════════════ IMPORT PDF (parseur inchangé) ═════════════ */
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+function lignesDe(items){
+  const lignes = [];
+  let ligne = null;
+  for (const it of items){
+    const y = Math.round(it.transform[5]);
+    if (!ligne || Math.abs(ligne.y - y) > 2){ ligne = { y, txt: '' }; lignes.push(ligne); }
+    ligne.txt += it.str;
+    if (it.hasEOL) ligne.txt += ' ';
+  }
+  return lignes.map(l => l.txt.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
+function paragraphesDe(lignes){
+  let out = '';
+  lignes.forEach((l, k) => {
+    if (/[-‐‑–]$/.test(l) && k < lignes.length - 1) out += l.slice(0, -1);
+    else if (/[.!?…»"]$/.test(l)) out += l + '\n\n';
+    else out += l + ' ';
+  });
+  return out.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function ouvrirPdf(fichier){
+  const pdf = await pdfjsLib.getDocument({ data: await fichier.arrayBuffer() }).promise;
+  const n = pdf.numPages;
+  const pages = [];
+  for (let p = 1; p <= n; p++){
+    pages.push(lignesDe((await (await pdf.getPage(p)).getTextContent()).items));
+    $('etatImport').textContent = `Extraction… page ${p} / ${n}`;
+  }
+  const freq = {};
+  pages.forEach(l => new Set([l[0], l[l.length - 1]].filter(Boolean))
+    .forEach(x => { if (x.length < 90) freq[x] = (freq[x] || 0) + 1; }));
+  const rec = new Set(Object.keys(freq).filter(l => freq[l] > Math.max(2, n * 0.3)));
+  const parasite = l => rec.has(l)
+    || /^\s*[ivxlcdm\d]{1,7}\s*$/i.test(l)
+    || /^\s*(page\s*)?\d+\s*(\/|sur)\s*\d+\s*$/i.test(l);
+  const propres = pages.map(l => l.filter(x => !parasite(x)));
+
+  const PAS = 10;
+  const chapitres = [];
+  for (let d = 0; d < n; d += PAS){
+    const texte = paragraphesDe(propres.slice(d, d + PAS).flat());
+    const m = motsDe(texte);
+    if (m < 20) continue;
+    chapitres.push({ titre: `Pages ${d + 1}–${Math.min(d + PAS, n)}`, texte, mots: m });
+  }
+  if (!chapitres.length) throw new Error('aucun texte');
+  const meta = await pdf.getMetadata().catch(() => null);
+  const titre = (meta && meta.info && meta.info.Title) || fichier.name.replace(/\.pdf$/i, '');
+  return { titre, type: 'pdf', chapitres };
+}
+
+$('fichier').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const est = $('etatImport');
+  est.classList.remove('err');
+  est.textContent = 'Lecture du fichier…';
+  try{
+    const l = /\.pdf$/i.test(f.name) ? await ouvrirPdf(f) : await ouvrirEpub(f);
+    l.id = 'l' + Date.now();
+    l.pos = { chap: 0, i: 0 };
+    l.vu = Date.now();
+    livres.push(l);
+    sauverLivres();
+    est.textContent = `« ${l.titre} » — ${l.chapitres.length} chapitres.`;
+    majBiblio();
+    ouvrirLivre(l);
+  } catch(err){
+    console.error(err);
+    est.classList.add('err');
+    est.textContent = /\.pdf$/i.test(f.name)
+      ? "Aucun texte trouvé. Un PDF scanné est une image : il faut l'océriser d'abord."
+      : "Fichier illisible. Un EPUB protégé par DRM (Kindle, Kobo) ne peut pas être ouvert.";
+  } finally {
+    e.target.value = '';
+  }
+};
+
+/* ═════════════ PROGRÈS ═════════════ */
+const jourISO = d => d.toISOString().slice(0, 10);
+
+function serieActuelle(){
+  let n = 0;
+  const d = new Date();
+  if ((stats.jours[jourISO(d)] || 0) < SEUIL_JOUR) d.setDate(d.getDate() - 1);   // la journée en cours ne casse pas la série
+  while ((stats.jours[jourISO(d)] || 0) >= SEUIL_JOUR){ n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+function majProgres(){
+  const auj = stats.jours[jourISO(new Date())] || 0;
+  const serie = serieActuelle();
+  stats.meilleure = Math.max(stats.meilleure || 0, serie);
+  $('pSerie').textContent = serie;
+  $('pAujourdhui').textContent = auj.toLocaleString('fr-FR');
+  $('pTotal').textContent = stats.total.toLocaleString('fr-FR');
+  $('pMeilleure').textContent = stats.meilleure;
+  $('pReste').textContent = auj >= SEUIL_JOUR
+    ? `Journée validée : ${auj.toLocaleString('fr-FR')} mots lus.`
+    : `Encore ${(SEUIL_JOUR - auj).toLocaleString('fr-FR')} mots pour valider la journée.`;
+
+  const box = $('jours');
+  box.innerHTML = '';
+  const max = Math.max(SEUIL_JOUR, ...Object.values(stats.jours).map(Number), 1);
+  for (let k = 13; k >= 0; k--){
+    const d = new Date(); d.setDate(d.getDate() - k);
+    const v = stats.jours[jourISO(d)] || 0;
+    const b = document.createElement('i');
+    b.style.height = Math.max(2, Math.round(v / max * 56)) + 'px';
+    b.className = v >= SEUIL_JOUR ? 'atteint' : v > 0 ? 'partiel' : '';
+    b.title = `${jourISO(d)} · ${v} mots`;
+    box.appendChild(b);
+  }
+
+  const ls = $('seances');
+  ls.innerHTML = '';
+  $('videSeances').hidden = seances.length > 0;
+  seances.slice(0, 7).forEach(s => {
+    const d = new Date(s.date);
+    const el = document.createElement('div');
+    el.className = 'carte';
+    el.innerHTML = `<div class="entete">
+      <div><h3>${s.mots.toLocaleString('fr-FR')} mots</h3>
+      <p class="note">${d.toLocaleDateString('fr-FR', { day:'numeric', month:'short' })} · ${Math.round(s.ms / 60000)} min</p></div>
+      <span class="pourcent">${s.wpm} mots/min</span></div>`;
+    ls.appendChild(el);
+  });
+}
+
+/* ═════════════ CLAVIER (bureau) ═════════════ */
+document.addEventListener('keydown', e => {
+  if (['TEXTAREA','INPUT'].includes(e.target.tagName)) return;
+  if (!$('ecran-lecture').classList.contains('actif')) return;
+  if (e.code === 'Space'){ e.preventDefault(); basculer(); }
+  else if (e.key === 'ArrowLeft'){ e.preventDefault(); sauter(-1); }
+  else if (e.key === 'ArrowRight'){ e.preventDefault(); sauter(1); }
+  else if (e.key === 'ArrowUp'){ e.preventDefault(); poserWpm(Math.min(900, reglages.wpm + 25)); }
+  else if (e.key === 'ArrowDown'){ e.preventDefault(); poserWpm(Math.max(100, reglages.wpm - 25)); }
+});
+
+/* ═════════════ PWA ═════════════ */
+try{
+  const icone = "data:image/svg+xml," + encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' fill='#E9EBE3'/><text x='256' y='360' font-size='340' font-family='monospace' text-anchor='middle' fill='#C4362B'>d</text></svg>");
+  const manifeste = {
+    name: 'Cadence', short_name: 'Cadence', start_url: '.', display: 'standalone',
+    background_color: document.documentElement.dataset.theme === 'nuit' ? '#161A13' : '#E9EBE3',
+    theme_color: document.documentElement.dataset.theme === 'nuit' ? '#161A13' : '#E9EBE3',
+    icons: [{ src: icone, sizes: '512x512', type: 'image/svg+xml', purpose: 'any' }]
+  };
+  const lien = document.createElement('link');
+  lien.rel = 'manifest';
+  lien.href = URL.createObjectURL(new Blob([JSON.stringify(manifeste)], { type: 'application/manifest+json' }));
+  document.head.appendChild(lien);
+} catch{}
+
+/* ═════════════ DÉMARRAGE ═════════════ */
+appliquerTheme();
+poserWpm(reglages.wpm);
+$('groupe').value = reglages.groupe;
+$('valGroupe').textContent = reglages.groupe;
+$('ponct').checked = reglages.ponct;
+$('longs').checked = reglages.longs;
+$('segRetours').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === reglages.retours)));
+$('segTheme').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === reglages.theme)));
+if (!LS.dispo) $('etatStockage').textContent = "Stockage indisponible (navigation privée ?) : rien ne sera conservé après fermeture.";
+
+/* on reprend le dernier livre lu, sinon le texte d'exemple */
+const dernier = livres.slice().sort((a, b) => b.vu - a.vu)[0];
+if (dernier && dernier.chapitres[dernier.pos ? dernier.pos.chap : 0]){
+  const k = dernier.pos ? dernier.pos.chap : 0;
+  chargerTexte(dernier.chapitres[k].texte, dernier.chapitres[k].titre, dernier, k);
+} else {
+  chargerTexte(TEXTE_DEMO, "Texte d'exemple", null, 0);
+}
+majRail();
+majBiblio();
+majProgres();
+</script>
+</body>
+</html>
